@@ -1,4 +1,4 @@
-Require Import Arith Lia Cantor Eqdep_dec Vector.
+From Stdlib Require Import Arith Lia Cantor Eqdep_dec Vector.
 Import Vector.VectorNotations.
 Require SB.
 Local Notation vec := Vector.t.
@@ -95,6 +95,21 @@ Proof.
   - auto.
   - right. intros h.
     apply H, pe, h.
+Qed.
+
+Lemma intermediate : let interm := forall X, forall P : X -> Prop, exists A, (forall x n, A x n \/ ~ A x n) /\ forall x, P x <-> exists n : nat, A x n in
+                     (LEM -> interm) /\ (interm -> ELEM).
+Proof.
+  intros interm. split.
+  - intros lem X P.
+    exists (fun x _ => P x). firstorder. exact 0.
+  - intros I X x y.
+    destruct (I X (fun y => x = y)) as (A & H1 & H2).
+    destruct (H2 x) as [[n Hn] _].
+    + reflexivity.
+    + destruct (H1 y n).
+      * left. firstorder.
+      * right. intros ->. auto.
 Qed.
 
 Notation AC_on X Y := (forall (R : X -> Y -> Prop), (forall x, exists y, R x y) -> exists f : X -> Y, forall x, R x (f x)).
@@ -1041,35 +1056,6 @@ Definition OUAC_on X Y := forall R : X -> Y -> Prop,
 
 Definition OUAC := forall X Y, inhabited X -> inhabited Y -> OUAC_on X Y.
 
-Lemma OUAC_iff : 
-  OUAC <-> inhabited (AUC * (forall P : Prop, P + (~ P))).
-Proof.
-  split. 
-  - intros oauc. econstructor. apply impl_cut_right.
-    + intros P. especialize (@oauc unit (sum unit (P \/ ~ P)) _ _ (fun _ x => if x then False else True)) as [f Hf].
-      1: firstorder. 1: firstorder.
-      destruct (f tt) eqn: He.
-      * right. intros p. replace False with (if f tt then False else True) by now rewrite He.
-        apply Hf. intros _. exists (inr (or_introl p)). firstorder.
-        destruct x'; firstorder. f_equal. apply pi.
-      * apply o.
-    + intros lem X Y R Htot.
-      destruct (lem (inhabited X)) as [[x0] | Hi].
-      2:{ unshelve eexists.
-          - intros x. exfalso. firstorder.
-          - intros x. cbn. destruct Hi; firstorder.
-      }
-      destruct (Htot x0) as [y0 _].
-      especialize (oauc X Y _ _ R) as [f Hf]. 1,2 : firstorder.
-      exists f. firstorder.
-  - intros [auc lem] X Y HX HY R.
-    destruct (lem ((forall x : X, exists! y : Y, R x y))) as [H | H].
-    + destruct (auc _ _ _ H) as [f Hf]. firstorder.
-    + destruct HY as [y0].
-      exists (fun _ => y0).
-      firstorder.
-Qed.
-
 Lemma OUAC_iff : PI ->
   OUAC <-> AUC /\ LEM.
 Proof.
@@ -1697,7 +1683,7 @@ End AUC_Decidable_Choice.
 
 Section Sigma.
 
-Definition Delta0_choice : Type := forall {X Y : Type}
+Definition Delta0_choice : Type := forall (X Y : Type)
     (R : X -> Y -> Prop),
     (forall x n, {R x n} + {~ R x n}) -> 
     (forall x, exists n, R x n) ->

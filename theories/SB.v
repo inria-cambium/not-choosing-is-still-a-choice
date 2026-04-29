@@ -1,4 +1,4 @@
-Require Import Lia List.
+From Stdlib Require Import Lia List PeanoNat.
 (* Require Import Classical. *)
 Set Implicit Arguments.
 
@@ -199,7 +199,7 @@ End Enum.
 
 (* An omniscient set *)
 
-Require Import List.
+From Stdlib Require Import List.
 
 Section assume_FE.
 
@@ -227,8 +227,8 @@ Defined.
 
 Lemma encode (n : nat) : N__w.
 Proof.
-  exists (fun k => PeanoNat.Nat.ltb k n).
-  intros k l. rewrite !PeanoNat.Nat.ltb_lt. lia.
+  exists (fun k => Nat.ltb k n).
+  intros k l. rewrite !Nat.ltb_lt. lia.
 Defined.
 
 Fixpoint encodes n : list N__w :=
@@ -240,7 +240,7 @@ Fixpoint encodes n : list N__w :=
 Lemma encodes_incl n k :
   n <= k -> incl (encodes n) (encodes k).
 Proof.
-  induction 1; cbn; intuition.
+  induction 1; cbn; now intuition.
 Qed.
 
 Lemma encodes_in alpha k :
@@ -280,10 +280,10 @@ Lemma is_encode (alpha : N__w) n :
   (forall k, k < n -> alpha k = true) -> alpha n = false -> alpha = encode n.
 Proof.
   intros H1 H2. apply ext_N__w.
-  intros k. unfold encode; cbn -[PeanoNat.Nat.ltb].
-  destruct (PeanoNat.Nat.ltb k n) eqn : H.
-  - apply PeanoNat.Nat.ltb_lt in H. now rewrite H1.
-  - apply PeanoNat.Nat.ltb_nlt in H.
+  intros k. unfold encode; cbn -[Nat.ltb].
+  destruct (Nat.ltb k n) eqn : H.
+  - apply Nat.ltb_lt in H. now rewrite H1.
+  - apply Nat.ltb_nlt in H.
     apply (@false_N__w _ n); trivial. lia.
 Qed.
 
@@ -512,46 +512,79 @@ Section PureDec.
   Let inj2 : X -> N__w :=
     fun x => match x with inl (existT _ n x) => encode (2 * n + 1) | inr alpha => double_N__w alpha end.
 
+  Opaque Nat.ltb.
+
   Lemma encode_inj n m :
     encode n = encode m -> n = m.
   Proof.
     intros He. assert (n = m \/ n <> m) as [H|H] by lia; trivial.
     exfalso. enough (true = false) by discriminate. assert (n < m \/ m < n) as [H'|H'] by lia.
     - replace true with (encode m n).
-      + rewrite <- He. cbn -[PeanoNat.Nat.ltb]. apply PeanoNat.Nat.ltb_irrefl.
-      + cbn -[PeanoNat.Nat.ltb]. now apply PeanoNat.Nat.ltb_lt.
+      + rewrite <- He. cbn. apply Nat.ltb_irrefl.
+      + cbn. now apply Nat.ltb_lt.
     - replace true with (encode n m).
-      + rewrite He. cbn -[PeanoNat.Nat.ltb]. apply PeanoNat.Nat.ltb_irrefl.
-      + cbn -[PeanoNat.Nat.ltb]. now apply PeanoNat.Nat.ltb_lt.
+      + rewrite He. cbn. apply Nat.ltb_irrefl.
+      + cbn. now apply Nat.ltb_lt.
   Qed.
 
-  Lemma smallest_some L n :
-    In false L -> exists k, smallest' L n = Some k /\ k <= n + length L.
+  Lemma smallest_some L :
+    In false L -> exists k, smallest L = Some k /\ k < length L.
   Proof.
-    induction L; cbn; try tauto. intros [-> | [k[H1 H2]] % IHL].
-    - exists n. split; trivial. lia.
+    induction L; cbn; try tauto. intros [->|[k[-> H]] % IHL].
+    - exists 0. split; trivial. lia.
     - destruct a; cbn.
-      + 
+      + exists (S k). split; trivial. lia.
+      + exists 0. split; trivial. lia.
+  Qed.
+
+  Lemma smallest_none L :
+    ~ In false L -> smallest L = None.
+  Proof.
   Admitted.
+
+  Lemma smallest_spec L :
+    (exists k, smallest L = Some k /\ k < length L) \/ (smallest L = None /\ ~ In false L).
+  Proof.
+  Admitted.
+
+  Lemma smallest_encode alpha n k :
+    smallest (map alpha (seq 0 n)) = Some k -> alpha = encode k.
+  Proof.
+  Admitted.
+
+  Lemma double_equiv alpha n :
+    double_N__w alpha (2 * n) = alpha n.
+  Proof.
+    cbn. destruct (alpha n) eqn: HA.
+    - destruct smallest eqn: H; trivial.
+      apply smallest_encode in H. rewrite H in HA. apply Nat.ltb_lt. apply Nat.ltb_lt in HA. lia.
+    - 
+
+  Admitted.
+
 
   Lemma double_inj alpha beta :
     double_N__w alpha = double_N__w beta -> alpha = beta.
   Proof.
     intros H. apply ext_N__w. intros n.
-    destruct (alpha n) eqn: H1, (beta n) eqn: H2; trivial.
-    - replace false with (double_N__w beta (2 * n)).
-      replace true with (double_N__w alpha (2 * n)).
-      + now rewrite H.
-      + cbn -[encode]. admit.
-      + cbn -[encode]. edestruct smallest_some as [k [-> Hk]].
-        * admit.
-        * cbn in Hk. rewrite length_map in Hk.
+    now rewrite <- double_equiv, H, double_equiv.
+  Qed.
+
+  Lemma double_double alpha n :
+    double_N__w alpha (2 * n) = double_N__w alpha (2 * n + 1).
+  Proof.
+    cbn.
   Admitted.
 
   Lemma encode_double n alpha :
     encode (2 * n + 1) <> double_N__w alpha.
   Proof.
-  Admitted.
+    intros H.
+    enough (true = false) by discriminate.
+    replace true with (encode (2 * n + 1) (2 * n)).
+    - rewrite H, double_double, <- H. apply Nat.ltb_nlt. lia.
+    - apply Nat.ltb_lt. lia.
+  Qed.
 
   Let inj_inj2 :
     inj inj2.
@@ -582,12 +615,11 @@ Section PureDec.
   Proof.
     destruct (omniscient_N__w (fun alpha => match h alpha with inl (existT _ m x) => negb (PeanoNat.Nat.eqb n m) | _ => true end)) as [[alpha H]|H].
     - left. destruct (h alpha) as [[m x] | _]; try discriminate.
-      destruct PeanoNat.Nat.eqb eqn: He; try discriminate.
-      apply PeanoNat.Nat.eqb_eq in He as ->. apply x.      
+      destruct Nat.eqb eqn: He; try discriminate.
+      apply Nat.eqb_eq in He as ->. apply x.      
     - right. intros x. destruct (HH (inl (existT _ n x))) as [alpha Ha].
-      specialize (H alpha). rewrite Ha, PeanoNat.Nat.eqb_refl in H. discriminate.
+      specialize (H alpha). rewrite Ha, Nat.eqb_refl in H. discriminate.
   Qed.
-
 
 End PureDec.
 

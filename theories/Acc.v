@@ -1,11 +1,11 @@
 Set Default Goal Selector "!".
-Require Import List.
+From Stdlib Require Import List.
 Import ListNotations.  
-Require Import Arith Lia ConstructiveEpsilon.
+From Stdlib Require Import Arith Lia ConstructiveEpsilon.
 
 Section Acc_to_Choice.
 
-    Definition Delta0_choice : Type := forall {X : Type} 
+    Definition Delta0_choice : Type := forall (X : Type) 
     (R : X -> nat -> Prop),
     (forall x n, {R x n} + {~ R x n}) -> 
     (forall x, exists n, R x n) ->

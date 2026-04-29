@@ -1,0 +1,6 @@
+-R theories "Choice"
+
+theories/Acc.v
+theories/arithmetical.v
+theories/SB.v
+theories/choices.v
