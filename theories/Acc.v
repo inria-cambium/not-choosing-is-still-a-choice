@@ -24,51 +24,57 @@ Section Acc_to_Choice.
 End Acc_to_Choice.
 
 
-  Section Choice_to_Acc.
+Section Choice_to_Acc.
 
-    Inductive Acc_noelim {A} (R : A -> A -> Prop) : A -> Prop :=
+  (*This formulation of Acc is such that Rocq does not derive the Acc_rect eliminator.*)
+  Inductive Acc_noelim {A} (R : A -> A -> Prop) : A -> Prop :=
     Acc_intro_noelim x : (forall y : A, R y x -> Acc_noelim R y) -> Acc_noelim R x.
-
-
-    Fixpoint In_type {A : Type} (a : A) (l : list A) {struct l} : Type := 
+  
+  (*We need a proof-relevant version of the usual In predicate, because we will need
+   to precisely pinpoint where the element is in the list.*)
+  
+  Fixpoint In_type {A : Type} (a : A) (l : list A) {struct l} : Type := 
       match l with
       | [ ] => False
       | b :: l' => (b = a) + (In_type a l')
-    end.
-    
-    Variable A : Type.
-    Variable R : A -> A -> Prop.
-    Variable R_lower : A -> list A.
-    Variable R_lower_spec_1 : forall x y, (R y x -> In_type y (R_lower x)).
-    Variable R_lower_spec_2 : forall x y, (In_type y (R_lower x) -> R y x).
-    Variable R_lower_spec_inv : forall x y Hxy, R_lower_spec_2 x y (R_lower_spec_1 x y Hxy) = Hxy.
+      end.
+  
+  Variable A : Type.
+  Variable R : A -> A -> Prop.
+  Variable R_lower : A -> list A.
+  Variable R_lower_spec_1 : forall x y, (R y x -> In_type y (R_lower x)).
+  Variable R_lower_spec_2 : forall x y, (In_type y (R_lower x) -> R y x).
+  Variable R_lower_spec_inv : forall x y Hxy, R_lower_spec_2 x y (R_lower_spec_1 x y Hxy) = Hxy.
 
-    Variable Delta0_choice : forall {X : Type} 
-    (R : X -> nat -> Prop),
-    (forall x n, {R x n} + {~ R x n}) -> 
-    (forall x, exists n, R x n) ->
-   (forall x, {n | R x n}).
-
-    Inductive Forall_lower (P : A -> Type) : list A -> Type :=
-    | Forall_lower_nil : Forall_lower P []
-    | Forall_lower_cons {x : A} {l : list A} {p : P x} : 
-        Forall_lower  P l -> Forall_lower P (x :: l).
-
-
-    Fixpoint Forall_lower_option P l : 
+  Variable Delta0_choice : forall {X : Type} 
+                                  (R : X -> nat -> Prop),
+      (forall x n, {R x n} + {~ R x n}) -> 
+      (forall x, exists n, R x n) ->
+      (forall x, {n | R x n}).
+  
+  (*Again, a proof-relevant version of the Forall predicate.*)
+  Inductive Forall_lower (P : A -> Type) : list A -> Type :=
+  | Forall_lower_nil : Forall_lower P []
+  | Forall_lower_cons {x : A} {l : list A} {p : P x} : 
+    Forall_lower  P l -> Forall_lower P (x :: l).
+  
+  (*Commutation of Forall_lower with option.*)
+  Fixpoint Forall_lower_option P l : 
     (forall x, In_type x l -> option (P x)) -> option (Forall_lower P l).
-    Proof.
-      refine (match l as l0 return (forall x, In_type x l0 -> option (P x)) -> option (Forall_lower P l0) with 
-              | nil => fun _ => _ 
-              | a :: q => fun F => _ end).
-      - econstructor ; now econstructor.
-      - destruct (Forall_lower_option P q (fun x Hx => F x (inr Hx))) as [Hq | ] ; [ | exact None].
-        refine (match (F a (inl eq_refl)) as p0 return (_ = p0) -> _ with 
-                  | None => fun _ => None 
-                  | Some p => _ end eq_refl).
-        intros Heq.
-        econstructor ; econstructor ; [assumption | eassumption].
-    Defined.
+  Proof.
+    refine (match l as l0 return
+                  (forall x, In_type x l0 -> option (P x)) -> option (Forall_lower P l0)
+            with 
+            | nil => fun _ => _ 
+            | a :: q => fun F => _ end).
+    - econstructor ; now econstructor.
+    - destruct (Forall_lower_option P q (fun x Hx => F x (inr Hx))) as [Hq | ] ; [ | exact None].
+      refine (match (F a (inl eq_refl)) as p0 return (_ = p0) -> _ with 
+              | None => fun _ => None 
+              | Some p => _ end eq_refl).
+      intros Heq.
+      econstructor ; econstructor ; [assumption | eassumption].
+  Defined.
 
     Lemma Forall_lower_option_None P l F : 
     Forall_lower_option P l F = None -> 
@@ -150,7 +156,8 @@ End Acc_to_Choice.
       destruct 1 ; now firstorder.
     Defined.
     
-
+    (*We now define the main fixpoint, only partially for now, with a 
+      step-index n.*)
     Fixpoint F (P : A -> Type) 
     (H : forall x : A,
           (forall y : A, R y x -> Acc_noelim R y) -> 
@@ -171,7 +178,8 @@ End Acc_to_Choice.
       eapply Forall_lower_total ; [exact Hq | ].
       now eapply R_lower_spec_1.
     Defined.
-    
+
+    (*Stability when increasing the step-index.*)
     Lemma F_le (P : A -> Type) 
     (H : forall x : A,
           (forall y : A, R y x -> Acc_noelim R y) -> 
@@ -217,24 +225,26 @@ End Acc_to_Choice.
         etransitivity ; [ | eapply IHq].
         now eapply le_n.
     Qed.
-    
+
+    (*Time to prove that F is well-defined. We prove existence of a step-index,
+     then we will use Delta0-choice to extract this step-index.*)
     Fixpoint whatwewant (P : A -> Type) 
     (H : forall x : A,
           (forall y : A, R y x -> Acc_noelim R y) -> 
           (forall y : A, R y x -> P y) ->
           P x)
-    (*(H' forall x : A, (forall y : A, R y x -> P y) -> P x)*) :
-    forall x (Hx : Acc_noelim R x), exists (n : nat) (p : P x), 
+    (x : A) (Hx : Acc_noelim R x) {struct Hx} : exists (n : nat) (p : P x), 
     F P H n x Hx = Some p.
     Proof.
-      intros x Hx.
       refine (match Hx as Hx0 in Acc_noelim _ x0 return 
               exists n p, F P H n x0 Hx0 = Some p
               with
               | Acc_intro_noelim _ a HAcc => _ 
               end) ; clear x Hx.
+      (*We follow the computation of F and prove that if F is well-defined on all elements
+       lower than a, then F is well-defined on a.*)
       enough (Hyp : exists n : nat, forall (y : A) (Hy : In_type y (R_lower a)), 
-      exists p : P y, F P H n y (HAcc y (R_lower_spec_2 _ _ Hy)) = Some p).
+               exists p : P y, F P H n y (HAcc y (R_lower_spec_2 _ _ Hy)) = Some p).
       - destruct Hyp as [n Hn].
         exists (S n) ; cbn.
         set (F' := fun y Hy => F P H n y _).
@@ -243,24 +253,30 @@ End Acc_to_Choice.
         destruct op as [op | ] ; [ now eexists | exfalso].
         destruct (Forall_lower_option_None P (R_lower a) F' (eq_sym Heqop))
           as [x [Hin Heq]].
-          specialize (Hn x Hin) as [p Hp].
-          unfold F' in Heq ; cbn in *. 
-          rewrite Heq in Hp ; now inversion Hp.
-      - assert (IH' : inhabited (forall y (Hy : In_type y (R_lower a)),
-              {n : nat | exists p : P y, F P H n y (HAcc y (R_lower_spec_2 _ _ Hy)) = Some p})).
+        specialize (Hn x Hin) as [p Hp].
+        unfold F' in Heq ; cbn in *. 
+        rewrite Heq in Hp ; now inversion Hp.
+      - (*The number we are looking for is Step_number (R_lower a) of something, but
+         we lack that something. So let us start by defining it.*)
+        assert (IH' : inhabited (forall y (Hy : In_type y (R_lower a)),
+                   {n : nat | exists p : P y, F P H n y (HAcc y (R_lower_spec_2 _ _ Hy)) = Some p})).
         + enough (Hyp : (forall y : {x : A & In_type x (R_lower a)}, 
-              {n : nat | exists p : P (projT1 y), 
-              F P H n _ (HAcc _ (R_lower_spec_2 _ _ (projT2 y))) = Some p})).
-              { econstructor ; intros y Hy.
-                now specialize (Hyp ( existT _ y Hy)). }
-                unshelve eapply Delta0_choice.
-                2: intros [x Hx] ; cbn ; now eapply whatwewant.
-                intros [x Hx] n ; cbn.
-                destruct (F P H n x (HAcc x (R_lower_spec_2 a x Hx))) ; [left ; now eexists | right].
-                intros [p Hp] ; now inversion Hp.
-        + destruct IH' as [IH'] ; clear whatwewant.
+                            {n : nat | exists p : P (projT1 y), 
+                                F P H n _ (HAcc _ (R_lower_spec_2 _ _ (projT2 y))) = Some p})).
+          { econstructor ; intros y Hy.
+            now specialize (Hyp ( existT _ y Hy)). }
+          (*Interestingly we need a first application of Delta0_choice here.*)
+          unshelve eapply Delta0_choice.
+          2: intros [x Hx] ; cbn ; now eapply whatwewant.
+          intros [x Hx] n ; cbn.
+          destruct (F P H n x (HAcc x (R_lower_spec_2 a x Hx))) ;
+            [left ; now eexists | right].
+          intros [p Hp] ; now inversion Hp.
+        + (*Now that we have IH', all we need is essentially to give it as an argument
+           to Step_number. *)
+          destruct IH' as [IH'] ; clear whatwewant.
           enough (Hyp : {n : nat | forall (y : A) (Hy : In_type y (R_lower a)),
-            (proj1_sig (IH' y Hy)) <= n}).
+                       (proj1_sig (IH' y Hy)) <= n}).
           * destruct Hyp as [n Hn].
             exists n.
             intros y Hy.
@@ -271,11 +287,11 @@ End Acc_to_Choice.
             1: exact (fun y Hy => proj1_sig (IH' y Hy)).
             intros y Hy.
             change (proj1_sig (IH' y Hy)) with
-            ((fun y0 Hy0 => proj1_sig (IH' y0 Hy0)) y Hy).
+              ((fun y0 Hy0 => proj1_sig (IH' y0 Hy0)) y Hy).
             now eapply Step_number_le.
     Qed.
 
-    
+    (*We can now define Acc_rect. *)
     Lemma Acc_rect' : forall (P : A -> Type),
           (forall x : A, (forall y : A, R y x -> Acc_noelim R y) ->
           (forall y : A, R y x -> P y) -> P x) ->
@@ -283,7 +299,7 @@ End Acc_to_Choice.
     Proof.
       intros P HP x Hx.
       assert (Help := fun (x : {a : A & Acc_noelim R a}) => 
-      whatwewant P HP (projT1 x) (projT2 x)).
+                        whatwewant P HP (projT1 x) (projT2 x)).
       unshelve eapply Delta0_choice in Help.
       1: now exists x.
       - cbn in *.
@@ -297,8 +313,9 @@ End Acc_to_Choice.
         + right ; intros [p Hp] ; now inversion Hp.
     Defined.
 
-    
-    Variable Funext_2 : forall A B C (f g : forall x : A, B x -> C x), (forall x y, f x y = g x y) -> f = g.
+    (*We now show that up to function extensionality, our definition computes the right thing.*)
+    Variable Funext_2 : forall A B C (f g : forall x : A, B x -> C x),
+        (forall x y, f x y = g x y) -> f = g.
 
 
     Lemma Acc_rect_eq : forall P H x (Hx : forall y : A, R y x -> Acc_noelim R y),
@@ -343,6 +360,8 @@ End Acc_to_Choice.
 End Choice_to_Acc.
 
 Section Acc_to_Choice.
+  (*In this section we do the reverse direction.*)
+  
   Variable Acc_elim : forall (A : Type) (R : A -> A -> Prop) 
                       (R_lower : A -> list A),
                       (forall x y : A, R y x -> In_type y (R_lower x)) ->
